@@ -10,7 +10,7 @@ import java.util.List;
  */
 public class HostelRoom extends AccommodationUnit implements Billable {
 
-    private final double monthlyRent;
+    private double monthlyRent;
     private final String block;
     private final List<Resident> occupants = new ArrayList<>();
 
@@ -53,6 +53,14 @@ public class HostelRoom extends AccommodationUnit implements Billable {
 
     public double getMonthlyRent() {
         return monthlyRent;
+    }
+
+    /** Rent revisions apply to future bills; ledger rows keep the amount billed. */
+    public void setMonthlyRent(double monthlyRent) {
+        if (monthlyRent <= 0) {
+            throw new IllegalArgumentException("Monthly rent must be greater than zero");
+        }
+        this.monthlyRent = monthlyRent;
     }
 
     @Override

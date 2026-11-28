@@ -12,7 +12,7 @@ public class Resident extends Person implements Billable, Searchable {
     /** Unit I: a fixed number of fee installments kept in a primitive array. */
     private static final int INSTALLMENT_SLOTS = 3;
 
-    private final String course;
+    private String course;
     private final double[] installments = new double[INSTALLMENT_SLOTS];
     private final List<FeeRecord> fees = new ArrayList<>();
     private String roomCode;
@@ -20,11 +20,16 @@ public class Resident extends Person implements Billable, Searchable {
 
     public Resident(int id, String name, String course) {
         super(id, name);
-        this.course = course == null || course.trim().isEmpty() ? "Undeclared" : course.trim();
+        setCourse(course);
     }
 
     public String getCourse() {
         return course;
+    }
+
+    /** Blank courses fall back to "Undeclared" so the table never shows an empty cell. */
+    public void setCourse(String course) {
+        this.course = course == null || course.trim().isEmpty() ? "Undeclared" : course.trim();
     }
 
     public String getRoomCode() {

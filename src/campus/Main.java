@@ -15,6 +15,9 @@ import campus.ui.CampusFrame;
 
 import javax.swing.SwingUtilities;
 import java.awt.GraphicsEnvironment;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -134,6 +137,79 @@ public final class Main {
 
         for (FeeRecord record : manager.getLedger()) {
             System.out.println("  " + record.describe());
+        }
+
+        System.out.println();
+        System.out.println("-- monthly rent run --");
+        try {
+            String period = CampusManager.normalisePeriod("2026-11");
+            List<FeeRecord> billed = manager.billAllRent(period);
+            System.out.println("Billed " + billed.size() + " rent record(s) for " + period
+                    + " (Rs " + String.format("%.2f", manager.rentBilled(period)) + ")");
+            for (FeeRecord record : billed) {
+                System.out.println("  " + record.describe());
+            }
+            manager.markPaid(billed.get(0));
+            System.out.println("Marked paid: " + billed.get(0).billingLabel());
+            System.out.println("Second run created " + manager.billAllRent(period).size()
+                    + " duplicate(s) - idempotent");
+            try {
+                manager.billAllRent("Nov 2026");
+            } catch (IllegalArgumentException ex) {
+                System.out.println("Bad period rejected: " + ex.getMessage());
+            }
+        } catch (IllegalStateException ex) {
+            System.out.println("Rent run blocked: " + ex.getMessage());
+        }
+
+        try {
+            manager.billRent(isha.getId(), "2026-12");
+        } catch (IllegalStateException | NoSuchElementException ex) {
+            System.out.println("Single bill blocked: " + ex.getMessage());
+        }
+
+        System.out.println();
+        System.out.println("-- late fine, one-off charge and edits --");
+        FeeRecord unpaidRent = null;
+        for (FeeRecord record : manager.getLedger()) {
+            if (!record.isPaid() && record.getKind() == FeeRecord.Kind.RENT) {
+                unpaidRent = record;
+                break;
+            }
+        }
+        if (unpaidRent != null) {
+            FeeRecord fine = manager.postLateFine(unpaidRent, 5);
+            System.out.println("Posted " + fine.describe());
+        }
+        try {
+            manager.addFee(kabir.getId(), FeeRecord.Kind.MESS, "mess card", 2200, "2026-11");
+            manager.updateResident(kabir.getId(), "Kabir Nair", "B.Tech ECE", "98450 11223");
+            manager.updateRoomRent("B-201", 8500);
+            System.out.println("Updated " + manager.searchResident(kabir.getId()).describe()
+                    + " · B-201 now Rs " + manager.getRoom("B-201").getMonthlyRent());
+            System.out.println("Occupancy " + String.format("%.1f", manager.occupancyRate())
+                    + "% · unpaid charges " + manager.unpaidCount()
+                    + " · by course " + manager.residentsPerCourse());
+        } catch (InvalidFeeException | IllegalArgumentException | NoSuchElementException ex) {
+            System.out.println("Blocked: " + ex.getMessage());
+        }
+
+        System.out.println();
+        System.out.println("-- save / load round trip --");
+        try {
+            Path file = Files.createTempFile("campus-", ".txt");
+            manager.saveTo(file);
+            CampusManager restored = new CampusManager();
+            restored.loadFrom(file);
+            System.out.println("Saved " + file.getFileName() + " (" + Files.size(file) + " bytes); reloaded "
+                    + restored.residentCount() + " resident(s), " + restored.getRooms().size()
+                    + " room(s), " + restored.getLedger().size() + " ledger row(s)");
+            System.out.println("Reloaded occupancy "
+                    + String.format("%.1f", restored.occupancyRate())
+                    + "% · outstanding Rs " + String.format("%.2f", restored.totalOutstanding()));
+            Files.deleteIfExists(file);
+        } catch (IOException | RuntimeException ex) {
+            System.out.println("Storage problem: " + ex.getMessage());
         }
 
         System.out.println();

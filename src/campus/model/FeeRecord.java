@@ -9,9 +9,16 @@ public class FeeRecord implements Billable {
     private final Kind kind;
     private final String note;
     private final double amount;
+    /** Billing month in YYYY-MM form for rent records; empty for one-off charges. */
+    private final String period;
     private boolean paid;
 
     public FeeRecord(int residentId, Kind kind, String note, double amount) throws InvalidFeeException {
+        this(residentId, kind, note, amount, "");
+    }
+
+    public FeeRecord(int residentId, Kind kind, String note, double amount, String period)
+            throws InvalidFeeException {
         if (amount <= 0) {
             throw new InvalidFeeException("Fee amount must be greater than zero", amount);
         }
@@ -19,6 +26,7 @@ public class FeeRecord implements Billable {
         this.kind = kind == null ? Kind.OTHER : kind;
         this.note = note == null ? "" : note.trim();
         this.amount = amount;
+        this.period = period == null ? "" : period.trim();
     }
 
     public int getResidentId() {
@@ -37,6 +45,10 @@ public class FeeRecord implements Billable {
         return amount;
     }
 
+    public String getPeriod() {
+        return period;
+    }
+
     public boolean isPaid() {
         return paid;
     }
@@ -52,11 +64,13 @@ public class FeeRecord implements Billable {
 
     @Override
     public String billingLabel() {
-        return kind + (note.isEmpty() ? "" : " · " + note);
+        return kind + (period.isEmpty() ? "" : " " + period)
+                + (note.isEmpty() ? "" : " · " + note);
     }
 
     public String describe() {
-        return String.format("R#%d  %-6s Rs %8.2f  %s  %s",
-                residentId, kind, amount, paid ? "PAID  " : "UNPAID", note);
+        return String.format("R#%d  %-6s %-8s Rs %8.2f  %s  %s",
+                residentId, kind, period.isEmpty() ? "-" : period, amount,
+                paid ? "PAID  " : "UNPAID", note);
     }
 }

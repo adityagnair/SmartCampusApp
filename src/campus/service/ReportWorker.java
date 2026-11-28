@@ -3,6 +3,9 @@ package campus.service;
 import campus.model.FeeRecord;
 import campus.model.HostelRoom;
 import campus.model.Resident;
+import campus.model.Warden;
+
+import java.util.Map;
 
 /**
  * Background report generator (Unit IV).
@@ -44,6 +47,9 @@ public class ReportWorker implements Runnable {
         out.append(ReportFormatter.row("Beds occupied", manager.occupiedBeds() + " / " + manager.totalBeds()));
         out.append(ReportFormatter.row("Collected", "Rs " + String.format("%.2f", manager.totalCollected())));
         out.append(ReportFormatter.row("Outstanding", "Rs " + String.format("%.2f", manager.totalOutstanding())));
+        out.append(ReportFormatter.row("Occupancy", String.format("%.1f%% (%d / %d beds)",
+                manager.occupancyRate(), manager.occupiedBeds(), manager.totalBeds())));
+        out.append(ReportFormatter.row("Unpaid charges", String.valueOf(manager.unpaidCount())));
         out.append(ReportFormatter.rule(58));
 
         out.append("ROOMS\n");
@@ -54,6 +60,24 @@ public class ReportWorker implements Runnable {
         out.append('\n').append("RESIDENTS\n");
         for (Resident resident : manager.getResidents()) {
             out.append("  ").append(resident.describe()).append('\n');
+        }
+
+        out.append('\n').append("RESIDENTS BY COURSE\n");
+        if (manager.residentsPerCourse().isEmpty()) {
+            out.append("  (no residents)\n");
+        } else {
+            for (Map.Entry<String, Integer> entry : manager.residentsPerCourse().entrySet()) {
+                out.append(String.format("  %-22s %d%n", entry.getKey(), entry.getValue()));
+            }
+        }
+
+        out.append('\n').append("WARDENS\n");
+        if (manager.getWardens().isEmpty()) {
+            out.append("  (no wardens)\n");
+        } else {
+            for (Warden warden : manager.getWardens()) {
+                out.append("  ").append(warden.describe()).append('\n');
+            }
         }
 
         out.append('\n').append("FEE LEDGER\n");
