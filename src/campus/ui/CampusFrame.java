@@ -36,7 +36,10 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -59,11 +62,12 @@ public class CampusFrame extends JFrame {
 
     private final JTextField nameField = new JTextField();
     private final JTextField courseField = new JTextField();
+    private final JTextField phoneField = new JTextField();
     private final JTextField searchField = new JTextField(18);
     private final JTextField periodField = new JTextField(8);
 
     private final JTable residentTable =
-            makeTable("ID", "Name", "Course", "Room", "Due (Rs)");
+            makeTable("ID", "Name", "Course", "Phone", "Room", "Due (Rs)");
     private final JTable roomTable =
             makeTable("Room", "Block", "Beds", "Occupied", "Free", "Rent / month", "Occupants");
     private final JTable feeTable =
@@ -104,6 +108,7 @@ public class CampusFrame extends JFrame {
 
         periodField.setText(YearMonth.now().toString());
         refreshAll();
+        status("Changes are saved automatically to " + storeFile());
         setSize(1010, 720);
         setLocationRelativeTo(null);
 
@@ -156,10 +161,12 @@ public class CampusFrame extends JFrame {
     /** Keep registration to name, course and one button; search filters the list. */
     private JPanel buildResidentsTab() {
         Font fieldFont = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
-        nameField.setColumns(20);
-        courseField.setColumns(20);
+        nameField.setColumns(16);
+        courseField.setColumns(14);
+        phoneField.setColumns(12);
         nameField.setFont(fieldFont);
         courseField.setFont(fieldFont);
+        phoneField.setFont(fieldFont);
 
         JButton register = new JButton("Register resident");
         register.setFont(fieldFont);
@@ -167,13 +174,48 @@ public class CampusFrame extends JFrame {
         JButton clear = new JButton("Clear");
         clear.addActionListener(e -> clearForm());
 
-        JPanel registerRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
-        registerRow.add(new JLabel("Name:"));
-        registerRow.add(nameField);
-        registerRow.add(new JLabel("Course:"));
-        registerRow.add(courseField);
-        registerRow.add(register);
-        registerRow.add(clear);
+        // Grid instead of a flow: the fields share the spare width, while the
+        // labels and buttons keep their size, so nothing falls off a narrow window.
+        JPanel registerRow = new JPanel(new GridBagLayout());
+        GridBagConstraints cell = new GridBagConstraints();
+        cell.gridy = 0;
+        cell.insets = new Insets(4, 4, 4, 4);
+        cell.anchor = GridBagConstraints.WEST;
+        int column = 0;
+
+        cell.gridx = column++;
+        cell.weightx = 0;
+        cell.fill = GridBagConstraints.NONE;
+        registerRow.add(new JLabel("Name:"), cell);
+        cell.gridx = column++;
+        cell.weightx = 1;
+        cell.fill = GridBagConstraints.HORIZONTAL;
+        registerRow.add(nameField, cell);
+
+        cell.gridx = column++;
+        cell.weightx = 0;
+        cell.fill = GridBagConstraints.NONE;
+        registerRow.add(new JLabel("Course:"), cell);
+        cell.gridx = column++;
+        cell.weightx = 1;
+        cell.fill = GridBagConstraints.HORIZONTAL;
+        registerRow.add(courseField, cell);
+
+        cell.gridx = column++;
+        cell.weightx = 0;
+        cell.fill = GridBagConstraints.NONE;
+        registerRow.add(new JLabel("Phone (optional):"), cell);
+        cell.gridx = column++;
+        cell.weightx = 1;
+        cell.fill = GridBagConstraints.HORIZONTAL;
+        registerRow.add(phoneField, cell);
+
+        cell.gridx = column++;
+        cell.weightx = 0;
+        cell.fill = GridBagConstraints.NONE;
+        registerRow.add(register, cell);
+        cell.gridx = column;
+        registerRow.add(clear, cell);
 
         JButton find = new JButton("Find");
         find.addActionListener(e -> runSearch());
@@ -200,7 +242,8 @@ public class CampusFrame extends JFrame {
         searchRow.add(remove);
 
         nameField.addActionListener(e -> courseField.requestFocusInWindow());
-        courseField.addActionListener(e -> registerResident());
+        courseField.addActionListener(e -> phoneField.requestFocusInWindow());
+        phoneField.addActionListener(e -> registerResident());
 
         residentTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         residentTable.getSelectionModel().addListSelectionListener(e -> {
@@ -232,7 +275,7 @@ public class CampusFrame extends JFrame {
             if (name == null || name.trim().isEmpty()) {
                 throw new IllegalArgumentException("Enter a resident name first");
             }
-            Resident resident = manager.registerResident(name, course);
+            Resident resident = manager.registerResident(name, course, phoneField.getText());
             resident.setInstallment(0, 0);
             clearForm();
             residentFilter = null;
@@ -242,6 +285,7 @@ public class CampusFrame extends JFrame {
                 residentTable.setRowSelectionInterval(row, row);
             }
             status("Registered #" + resident.getId() + " " + resident.getName()
+                    + (resident.getPhone() == null ? "" : " · " + resident.getPhone())
                     + " · allot a room on the Rooms & Allotment tab");
         } catch (InvalidFeeException ex) {
             error("Fee problem: " + ex.getMessage());
@@ -809,6 +853,22 @@ public class CampusFrame extends JFrame {
         refreshRoomsTable();
         refreshFeeTable();
         refreshCombos();
+        autosave();
+    }
+
+    /** Persists the current data; called after every change so nothing is lost. */
+    private void autosave() {
+        try {
+            manager.saveTo(storeFile());
+        } catch (IOException | RuntimeException ex) {
+            status("Autosave failed: " + ex.getMessage()
+                    + " (use File > Save data… to keep a copy)");
+        }
+    }
+
+    /** Default store where changes are written automatically. */
+    private static Path storeFile() {
+        return CampusManager.defaultDataFile();
     }
 
     private void refreshResidentsTable() {
@@ -822,6 +882,8 @@ public class CampusFrame extends JFrame {
                     resident.getId(),
                     resident.getName(),
                     resident.getCourse(),
+                    resident.getPhone() == null || resident.getPhone().isEmpty()
+                            ? "-" : resident.getPhone(),
                     resident.getRoomCode() == null ? "-" : resident.getRoomCode(),
                     money(resident.outstanding())
             });
@@ -947,6 +1009,7 @@ public class CampusFrame extends JFrame {
     private void clearForm() {
         nameField.setText("");
         courseField.setText("");
+        phoneField.setText("");
         status("Form cleared");
     }
 }

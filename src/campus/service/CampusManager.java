@@ -39,6 +39,10 @@ public class CampusManager {
     public static final int MAX_ROOM_CAPACITY = 4;
     public static final int MIN_ROOM_NUMBER = 100;
 
+    /** Folder under the user's home that keeps the data between runs. */
+    private static final String DATA_FOLDER = ".smartcampus";
+    private static final String DATA_FILE = "campus-data.txt";
+
     /** Unit II: static shared counters. */
     private static int nextResidentId = 5001;
     private static int totalRoomsCreated = 0;
@@ -52,6 +56,14 @@ public class CampusManager {
     private final Map<String, HostelRoom> roomsByCode = new HashMap<>();
 
     private FeePolicy policy = new StandardFeePolicy(6500, 2200);
+
+    /**
+     * Default store used for automatic save/load:
+     * {@code <user home>/.smartcampus/campus-data.txt}.
+     */
+    public static Path defaultDataFile() {
+        return Path.of(System.getProperty("user.home"), DATA_FOLDER, DATA_FILE);
+    }
 
     public static synchronized int nextResidentId() {
         return nextResidentId++;
@@ -142,6 +154,16 @@ public class CampusManager {
         Resident resident = new Resident(nextResidentId(), name, course);
         residents.add(resident);
         residentById.put(resident.getId(), resident);
+        return resident;
+    }
+
+    /**
+     * Overload: registers with an optional contact number. A blank phone is
+     * stored as {@code null}, the same way {@link #updateResident} treats it.
+     */
+    public Resident registerResident(String name, String course, String phone) {
+        Resident resident = registerResident(name, course);
+        resident.setPhone(phone == null || phone.trim().isEmpty() ? null : phone);
         return resident;
     }
 
@@ -631,7 +653,7 @@ public class CampusManager {
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;
             }
-            String[] parts = line.split("\\|", -1);
+            String[] parts = splitRow(line);
             try {
                 switch (parts[0]) {
                     case "WARDEN":
@@ -732,6 +754,34 @@ public class CampusManager {
         if (parts.length < expected) {
             throw new IllegalArgumentException("expected " + expected + " fields, found " + parts.length);
         }
+    }
+
+    /**
+     * Splits one saved row on unescaped pipes, so a value that contains
+     * {@code |} or {@code \\} written by {@link #escape} stays in one field.
+     */
+    private static String[] splitRow(String line) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean escaped = false;
+        for (char c : line.toCharArray()) {
+            if (escaped) {
+                field.append('\\').append(c);
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '|') {
+                fields.add(field.toString());
+                field.setLength(0);
+            } else {
+                field.append(c);
+            }
+        }
+        if (escaped) {
+            field.append('\\');
+        }
+        fields.add(field.toString());
+        return fields.toArray(new String[0]);
     }
 
     private static String escape(String value) {

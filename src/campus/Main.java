@@ -18,6 +18,7 @@ import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -38,17 +39,57 @@ public final class Main {
             }
         }
 
-        CampusManager manager = seed();
-
         if (console || GraphicsEnvironment.isHeadless()) {
-            runConsoleDemo(manager);
+            runConsoleDemo(seed());
             return;
         }
+
+        CampusManager manager = loadSavedData();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                manager.saveTo(CampusManager.defaultDataFile());
+            } catch (IOException | RuntimeException ex) {
+                System.out.println("Could not save campus data: " + ex.getMessage());
+            }
+        }, "campus-autosave"));
 
         SwingUtilities.invokeLater(() -> {
             CampusFrame frame = new CampusFrame(manager);
             frame.setVisible(true);
         });
+    }
+
+    /**
+     * Restores the data written by the previous run. The first launch is seeded
+     * with sample rooms and a warden so the app is usable straight away; a file
+     * that cannot be read is moved aside instead of being overwritten.
+     */
+    private static CampusManager loadSavedData() {
+        Path file = CampusManager.defaultDataFile();
+        CampusManager manager = new CampusManager();
+        if (Files.exists(file)) {
+            try {
+                manager.loadFrom(file);
+                System.out.println("Loaded saved data from " + file);
+                return manager;
+            } catch (IOException | RuntimeException ex) {
+                Path backup = file.resolveSibling("campus-data.unreadable.txt");
+                try {
+                    Files.move(file, backup, StandardCopyOption.REPLACE_EXISTING);
+                    System.out.println("Saved data unreadable (" + ex.getMessage()
+                            + "); moved to " + backup);
+                } catch (IOException move) {
+                    System.out.println("Saved data unreadable: " + ex.getMessage());
+                }
+            }
+        }
+        manager = seed();
+        try {
+            manager.saveTo(file);
+        } catch (IOException ex) {
+            System.out.println("Could not create " + file + ": " + ex.getMessage());
+        }
+        return manager;
     }
 
     /** Shared starting data for both the GUI and the console demo. */
